@@ -1,0 +1,61 @@
+name: Build PocketSheet GB
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Download and install GBDK-2020
+        shell: bash
+        run: |
+          set -euxo pipefail
+
+          GBDK_TAG="gbdk-4.6.0"
+          ARCHIVE="gbdk-linux64.tar.gz"
+          URL="https://github.com/gbdk-2020/gbdk-2020/releases/download/${GBDK_TAG}/${ARCHIVE}"
+
+          curl -fL --retry 3 --retry-delay 2 "$URL" -o "$ARCHIVE"
+
+          mkdir -p "$HOME/gbdk-dist"
+          tar -xzf "$ARCHIVE" -C "$HOME/gbdk-dist"
+
+          LCC_PATH="$(find "$HOME/gbdk-dist" -type f -name lcc -print -quit)"
+          if [ -z "$LCC_PATH" ]; then
+            echo "ERROR: GBDK lcc compiler was not found after extraction."
+            find "$HOME/gbdk-dist" -maxdepth 4 -type f | head -100
+            exit 1
+          fi
+
+          chmod +x "$LCC_PATH"
+          echo "$(dirname "$LCC_PATH")" >> "$GITHUB_PATH"
+
+      - name: Check GBDK compiler
+        run: lcc -v
+
+      - name: Compile Game Boy ROM
+        shell: bash
+        run: |
+          set -euxo pipefail
+          lcc -o PocketSheet.gb main.c
+          test -s PocketSheet.gb
+          ls -lh PocketSheet.gb
+
+      - name: Upload ROM artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PocketSheet-GB-ROM
+          path: PocketSheet.gb
+          if-no-files-found: error
+          retention-days: 14
